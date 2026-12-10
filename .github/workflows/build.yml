@@ -1,0 +1,48 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  tags:
+    - 'v*'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run cargo check
+        run: cargo check
+
+      - name: Run cargo test
+        run: cargo test
+
+      - name: Build release executable
+        run: cargo build --release
+
+      - name: Upload release executable as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: omniscan-release
+          path: target/release/omniscan.exe
+
+      - name: Create or update GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $release = gh release view "$tag" --json id -q '.id // empty' 2>$null || true
+          if (-not $release) {
+            gh release create "$tag" target/release/omniscan.exe `
+              --title "Omniscan $tag" `
+              --notes "Omniscan $tag release." `
+              --latest
+          } else {
+            gh release upload "$tag" target/release/omniscan.exe --clobber
+          }
